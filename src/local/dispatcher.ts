@@ -1,4 +1,5 @@
 import { arch, homedir, hostname, platform, uptime } from "node:os";
+import type { AgentActionInput } from "../agents/types.js";
 import {
   copyLocalPath,
   deleteLocalPath,
@@ -26,6 +27,7 @@ export type LocalExecutionServices = {
   visual?: LocalVisualService;
   maxScreenshotBytes?: number;
   maxScreenshotEdge?: number;
+  agents?: { handle(requestId: string | null, input: AgentActionInput): Promise<unknown> };
 };
 
 function objectParams(value: unknown): Record<string, unknown> {
@@ -76,6 +78,55 @@ function stringArrayParam(params: Record<string, unknown>, key: string): string[
   return value as string[];
 }
 
+
+function exactKeys(params: Record<string, unknown>, allowed: readonly string[]): void {
+  const allowedSet = new Set(allowed);
+  const extra = Object.keys(params).find((key) => !allowedSet.has(key));
+  if (extra) throw new LocalExecutionError("invalid_params", `Unexpected parameter: ${extra}`);
+}
+
+function nullableRequestId(params: Record<string, unknown>): string | null {
+  const value = params.requestId;
+  if (value === null) return null;
+  if (typeof value !== "string" || !value.trim()) throw new LocalExecutionError("invalid_params", "requestId must be a non-empty string or null");
+  return value;
+}
+
+function agentActionInput(value: unknown): AgentActionInput {
+  const input = objectParams(value);
+  const action = input.action;
+  if (action === "status") {
+    exactKeys(input, ["action"]);
+    return { action };
+  }
+  if (action === "finish") {
+    exactKeys(input, ["action", "result"]);
+    return { action, result: stringParam(input, "result", false) ?? "" };
+  }
+  if (action === "message") {
+    exactKeys(input, ["action", "worker", "message"]);
+    return { action, worker: stringParam(input, "worker")!, message: stringParam(input, "message", false) ?? "" };
+  }
+  if (action === "spawn") {
+    exactKeys(input, ["action", "context", "workers"]);
+    const rawWorkers = input.workers;
+    if (!Array.isArray(rawWorkers) || rawWorkers.length < 1 || rawWorkers.length > 2) {
+      throw new LocalExecutionError("invalid_params", "workers must contain one or two worker objects");
+    }
+    const workers = rawWorkers.map((raw, index) => {
+      const worker = objectParams(raw);
+      exactKeys(worker, ["label", "task"]);
+      return {
+        label: stringParam(worker, "label")!,
+        task: stringParam(worker, "task")!,
+      };
+    });
+    const context = stringParam(input, "context", false);
+    return { action, workers, ...(context === undefined ? {} : { context }) };
+  }
+  throw new LocalExecutionError("invalid_params", "action must be spawn, status, message, or finish");
+}
+
 function envParam(params: Record<string, unknown>): Record<string, string> | undefined {
   const value = params.env;
   if (value === undefined) return undefined;
@@ -107,6 +158,14 @@ export async function dispatchLocalRequest(
   const params = objectParams(rawParams);
 
   switch (method) {
+    case "agents.call": {
+      if (!services.agents) throw new LocalExecutionError("agents_unavailable", "Agent orchestration is not configured on this local agent");
+      exactKeys(params, ["requestId", "input"]);
+      const requestId = nullableRequestId(params);
+      const input = agentActionInput(params.input);
+      return await services.agents.handle(requestId, input);
+    }
+
     case "system.capabilities":
       return getLocalCapabilities();
 

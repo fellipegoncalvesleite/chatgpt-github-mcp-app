@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { hostname } from "node:os";
+import { homedir, hostname } from "node:os";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { AgentBroker } from "../agents/broker.js";
+import { BrowserBridge } from "../agents/browser-bridge.js";
+import { CorrelationRegistry } from "../agents/correlation.js";
+import { LocalExecutionError } from "./protocol.js";
 import { dispatchLocalRequest, type LocalExecutionServices } from "./dispatcher.js";
 import {
   isLocalRpcRequest,
@@ -10,7 +15,7 @@ import {
   type LocalRpcResponse,
 } from "./protocol.js";
 import { TerminalManager } from "./terminal.js";
-import { MacVisualService } from "./visual.js";
+import { MacVisualService, type LocalVisualService } from "./visual.js";
 
 export type LocalAgentRuntimeConfig = {
   gatewayUrl: URL;
@@ -24,11 +29,31 @@ export type LocalAgentRuntimeConfig = {
   maxCommandTimeoutMs: number;
   maxScreenshotBytes: number;
   maxScreenshotEdge: number;
+  agentsStatePath: string;
+  browserBridgeStatePath: string;
+  browserBridgePort: number;
+  browserBridgePortSpan: number;
+  agentsIdentityTimeoutMs: number;
+  browserCommandTimeoutMs: number;
+  browserMaxBodyBytes: number;
+  browserMaxCommands: number;
+  browserMaxReceipts: number;
 };
 
 function integerEnv(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
   const value = Number(env[name]);
   return Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback;
+}
+
+function boundedIntegerEnv(
+  env: NodeJS.ProcessEnv,
+  name: string,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  const value = integerEnv(env, name, fallback);
+  return Math.min(max, Math.max(min, value));
 }
 
 export function loadLocalAgentConfig(env: NodeJS.ProcessEnv = process.env): LocalAgentRuntimeConfig {
@@ -37,6 +62,7 @@ export function loadLocalAgentConfig(env: NodeJS.ProcessEnv = process.env): Loca
   if (!rawGatewayUrl) throw new Error("Set LOCAL_AGENT_GATEWAY_URL to the public MCP gateway base URL");
   if (!token) throw new Error("Set LOCAL_AGENT_TOKEN to the same high-entropy token configured on the gateway");
 
+  const stateDirectory = join(homedir(), ".local", "state", "github-editor-v3");
   return {
     gatewayUrl: new URL(rawGatewayUrl),
     token,
@@ -49,6 +75,15 @@ export function loadLocalAgentConfig(env: NodeJS.ProcessEnv = process.env): Loca
     maxCommandTimeoutMs: integerEnv(env, "LOCAL_AGENT_MAX_COMMAND_TIMEOUT_MS", 120_000),
     maxScreenshotBytes: integerEnv(env, "LOCAL_AGENT_MAX_SCREENSHOT_BYTES", 1_500_000),
     maxScreenshotEdge: integerEnv(env, "LOCAL_AGENT_SCREENSHOT_MAX_EDGE", 1600),
+    agentsStatePath: env.LOCAL_AGENT_AGENTS_STATE_PATH?.trim() || join(stateDirectory, "agents.json"),
+    browserBridgeStatePath: env.LOCAL_AGENT_BROWSER_STATE_PATH?.trim() || join(stateDirectory, "browser-bridge.json"),
+    browserBridgePort: boundedIntegerEnv(env, "LOCAL_AGENT_BROWSER_PORT", 17_831, 1, 65_535),
+    browserBridgePortSpan: boundedIntegerEnv(env, "LOCAL_AGENT_BROWSER_PORT_SPAN", 5, 1, 20),
+    agentsIdentityTimeoutMs: boundedIntegerEnv(env, "LOCAL_AGENT_AGENTS_IDENTITY_TIMEOUT_MS", 15_000, 250, 60_000),
+    browserCommandTimeoutMs: boundedIntegerEnv(env, "LOCAL_AGENT_BROWSER_COMMAND_TIMEOUT_MS", 90_000, 5_000, 300_000),
+    browserMaxBodyBytes: boundedIntegerEnv(env, "LOCAL_AGENT_BROWSER_MAX_BODY_BYTES", 65_536, 1_024, 1_048_576),
+    browserMaxCommands: boundedIntegerEnv(env, "LOCAL_AGENT_BROWSER_MAX_COMMANDS", 20, 1, 100),
+    browserMaxReceipts: boundedIntegerEnv(env, "LOCAL_AGENT_BROWSER_MAX_RECEIPTS", 64, 1, 1_000),
   };
 }
 
@@ -123,32 +158,93 @@ export async function runAgentCycle(
   throw lastError ?? new Error("Local-agent response delivery failed");
 }
 
-export async function runLocalAgent(
-  config = loadLocalAgentConfig(),
-  fetchImpl: typeof fetch = fetch,
-  signal?: AbortSignal,
-): Promise<void> {
+export type LocalAgentExecutionRuntime = {
+  services: LocalExecutionServices;
+  browserBridge: BrowserBridge;
+  close(): Promise<void>;
+};
+
+export async function createLocalAgentExecutionRuntime(
+  config: LocalAgentRuntimeConfig,
+  dependencies: {
+    openBrowser?: (url: string) => Promise<void>;
+    visual?: LocalVisualService;
+  } = {},
+): Promise<LocalAgentExecutionRuntime> {
   const terminal = new TerminalManager({
     maxBufferBytes: config.maxTerminalBytes,
     maxSessions: config.maxSessions,
   });
+  const correlation = new CorrelationRegistry();
+  const unavailableSink = {
+    async enqueueBootstrap(): Promise<never> {
+      throw new LocalExecutionError("BROWSER_BRIDGE_NOT_READY", "Browser bridge is not ready.");
+    },
+    async enqueueMessage(): Promise<never> {
+      throw new LocalExecutionError("BROWSER_BRIDGE_NOT_READY", "Browser bridge is not ready.");
+    },
+  };
+  const broker = await AgentBroker.create({
+    correlation,
+    storePath: config.agentsStatePath,
+    identityTimeoutMs: config.agentsIdentityTimeoutMs,
+    commandSink: unavailableSink,
+  });
+  const browserBridge = await BrowserBridge.create({
+    correlation,
+    authority: broker,
+    statePath: config.browserBridgeStatePath,
+    port: config.browserBridgePort,
+    portSpan: config.browserBridgePortSpan,
+    commandTimeoutMs: config.browserCommandTimeoutMs,
+    maxBodyBytes: config.browserMaxBodyBytes,
+    maxCommands: config.browserMaxCommands,
+    maxReceipts: config.browserMaxReceipts,
+    ...(dependencies.openBrowser === undefined ? {} : { openBrowser: dependencies.openBrowser }),
+  });
+  broker.attachCommandSink(browserBridge);
+
+  try {
+    await browserBridge.start();
+  } catch (error) {
+    terminal.closeAll();
+    throw error;
+  }
+
   const services: LocalExecutionServices = {
     terminal,
     maxOutputBytes: config.maxOutputBytes,
     maxFileBytes: config.maxFileBytes,
     maxCommandTimeoutMs: config.maxCommandTimeoutMs,
-    visual: new MacVisualService(),
+    visual: dependencies.visual ?? new MacVisualService(),
     maxScreenshotBytes: config.maxScreenshotBytes,
     maxScreenshotEdge: config.maxScreenshotEdge,
+    agents: broker,
   };
 
+  return {
+    services,
+    browserBridge,
+    async close() {
+      await browserBridge.stop();
+      terminal.closeAll();
+    },
+  };
+}
+
+export async function runLocalAgent(
+  config = loadLocalAgentConfig(),
+  fetchImpl: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<void> {
+  const runtime = await createLocalAgentExecutionRuntime(config);
   let backoffMs = 500;
-  console.log(`Mac local agent ${config.agentId} connecting to ${config.gatewayUrl.origin}`);
+  console.log(`Mac local agent ${config.agentId} connecting to ${config.gatewayUrl.origin}; browser bridge ${runtime.browserBridge.address()?.address}:${runtime.browserBridge.address()?.port}`);
 
   try {
     while (!signal?.aborted) {
       try {
-        await runAgentCycle(config, services, fetchImpl, signal);
+        await runAgentCycle(config, runtime.services, fetchImpl, signal);
         backoffMs = 500;
       } catch (error) {
         if (signal?.aborted) break;
@@ -158,7 +254,7 @@ export async function runLocalAgent(
       }
     }
   } finally {
-    terminal.closeAll();
+    await runtime.close();
   }
 }
 

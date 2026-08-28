@@ -17,6 +17,15 @@ describe("Mac local agent", () => {
       maxCommandTimeoutMs: 5_000,
       maxScreenshotBytes: 1_500_000,
       maxScreenshotEdge: 1600,
+      agentsStatePath: "/tmp/test-agents.json",
+      browserBridgeStatePath: "/tmp/test-browser.json",
+      browserBridgePort: 17_831,
+      browserBridgePortSpan: 1,
+      agentsIdentityTimeoutMs: 1_000,
+      browserCommandTimeoutMs: 10_000,
+      browserMaxBodyBytes: 65_536,
+      browserMaxCommands: 20,
+      browserMaxReceipts: 64,
     };
     const services: LocalExecutionServices = {
       terminal: new TerminalManager({ maxBufferBytes: 100_000, maxSessions: 4, shell: "/bin/sh" }),
@@ -65,6 +74,15 @@ describe("Mac local agent", () => {
       maxCommandTimeoutMs: 5_000,
       maxScreenshotBytes: 1_500_000,
       maxScreenshotEdge: 1600,
+      agentsStatePath: "/tmp/test-agents.json",
+      browserBridgeStatePath: "/tmp/test-browser.json",
+      browserBridgePort: 17_831,
+      browserBridgePortSpan: 1,
+      agentsIdentityTimeoutMs: 1_000,
+      browserCommandTimeoutMs: 10_000,
+      browserMaxBodyBytes: 65_536,
+      browserMaxCommands: 20,
+      browserMaxReceipts: 64,
     };
     const services: LocalExecutionServices = {
       terminal: new TerminalManager({ maxBufferBytes: 100_000, maxSessions: 4, shell: "/bin/sh" }),
@@ -115,6 +133,15 @@ describe("Mac local agent", () => {
       maxCommandTimeoutMs: 5_000,
       maxScreenshotBytes: 1_500_000,
       maxScreenshotEdge: 1600,
+      agentsStatePath: "/tmp/test-agents.json",
+      browserBridgeStatePath: "/tmp/test-browser.json",
+      browserBridgePort: 17_831,
+      browserBridgePortSpan: 1,
+      agentsIdentityTimeoutMs: 1_000,
+      browserCommandTimeoutMs: 10_000,
+      browserMaxBodyBytes: 65_536,
+      browserMaxCommands: 20,
+      browserMaxReceipts: 64,
     };
     const services: LocalExecutionServices = {
       terminal: new TerminalManager({ maxBufferBytes: 100_000, maxSessions: 4, shell: "/bin/sh" }),

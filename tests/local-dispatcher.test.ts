@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { dispatchLocalRequest, type LocalExecutionServices } from "../src/local/dispatcher.js";
 import { TerminalManager } from "../src/local/terminal.js";
 
@@ -352,6 +352,37 @@ describe("local visual dispatch", () => {
     }, runtime) as { width: number };
     expect(result.width).toBe(1200);
     expect(calls).toEqual([{ display: "main", includeCursor: false, maxEdge: 1600, maxBytes: 1_500_000 }]);
+    runtime.terminal.closeAll();
+  });
+});
+
+
+describe("agent orchestration dispatch", () => {
+  it("forwards only agents.call to the injected broker with immutable request context", async () => {
+    const runtime = services();
+    const handle = vi.fn(async () => ({ ok: true }));
+    runtime.agents = { handle } as NonNullable<LocalExecutionServices["agents"]>;
+
+    await expect(dispatchLocalRequest("agents.call", {
+      requestId: "wfr_request_123",
+      input: { action: "finish", result: "done" },
+    }, runtime)).resolves.toEqual({ ok: true });
+    expect(handle).toHaveBeenCalledWith("wfr_request_123", { action: "finish", result: "done" });
+    runtime.terminal.closeAll();
+  });
+
+  it("rejects agents.call when orchestration is unavailable or the payload is malformed", async () => {
+    const runtime = services();
+    await expect(dispatchLocalRequest("agents.call", {
+      requestId: "wfr_request_123",
+      input: { action: "status" },
+    }, runtime)).rejects.toMatchObject({ code: "agents_unavailable" });
+
+    runtime.agents = { handle: vi.fn() } as NonNullable<LocalExecutionServices["agents"]>;
+    await expect(dispatchLocalRequest("agents.call", {
+      requestId: "wfr_request_123",
+      input: { action: "finish", workerId: "forged", result: "done" },
+    }, runtime)).rejects.toMatchObject({ code: "invalid_params" });
     runtime.terminal.closeAll();
   });
 });
