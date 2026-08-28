@@ -99,6 +99,40 @@ Visual access is deliberately **eyes without hands**:
 
 Prefer source code, DOM/structured data, terminal output, and logs when they provide more precise evidence than a screenshot.
 
+
+### Multi-agent browser orchestration
+
+The optional multi-agent browser subsystem lets one proven prime ChatGPT conversation use the single public `agents` MCP tool to `spawn`, inspect `status`, send a `message`, and let a worker `finish`. It is deliberately narrower than the Mac local-agent tool surface and is not a generic browser-control feature.
+
+Before loading the extension, install or restart the Mac local agent so the browser bridge is running. By default the bridge listens only on `127.0.0.1` ports `17831` through `17835`. The extension discovers that loopback endpoint and pairs automatically. Pairing issues a separate browser bearer token that is stored only in the extension's trusted storage; it is not `LOCAL_AGENT_TOKEN` and must not be copied into the repository or page/content-script messages.
+
+Load the extension unpacked in Chrome:
+
+1. Open `chrome://extensions`.
+2. Enable **Developer mode**.
+3. Choose **Load unpacked** and select this repository's `extension/` directory.
+4. If the Mac agent was already running before you pulled or built this feature, restart it so the loopback browser bridge and durable agent stores are initialized.
+
+The browser boundary is intentionally fixed: there is no generic browser navigation/click/type/JavaScript API, and there is no filesystem, shell, process, or terminal route on the browser bridge. Operational browser routes require the separate bearer token and accept only the extension origin; normal web origins are rejected.
+
+#### Mandatory identity preflight
+
+Milestone 1 is fail-closed on caller identity. Before treating the feature as promotable, reproduce one real ChatGPT turn and verify that the normalized public MCP `x-request-id` observed at Express ingress is exactly equal to the ChatGPT web Fiber evidence `metadata.request_id` for that same turn. Normalization only removes the transport attempt suffix after `/`; no active-tab, prompt, timing, recent-chat, tool-name, or arrival-order fallback is allowed.
+
+Missing, late, or conflicting evidence must produce `AGENT_IDENTITY_LOST`. If the live `x-request-id` and `metadata.request_id` values do not match exactly after the documented normalization, Do not promote Milestone 1 and do not weaken the identity rule to make the test pass.
+
+#### Manual real-browser certification
+
+After the identity preflight passes, certify the real browser path end to end:
+
+1. From the prime conversation, call `agents.spawn` for one fresh worker and verify the bootstrap is delivered exactly once.
+2. In that worker chat, use GitHub Editor v3, then call `agents.finish` and verify the finish is attributed to that exact worker conversation without supplying a worker ID.
+3. Back in the prime conversation, call `agents.status` and verify the worker result is present.
+4. Call `agents.message` from the prime and verify the message reaches that same worker chat exactly once.
+5. Repeat the fresh-worker bootstrap while intentionally forcing an extension service-worker restart between browser custody and acknowledgement; verify recovery does not duplicate the bootstrap.
+
+Automated tests and `npm run check` are necessary but do not replace this live identity/E2E gate. Do not promote Milestone 1 until both the identity preflight and the manual real-browser certification pass.
+
 ## Requirements
 
 Public gateway:

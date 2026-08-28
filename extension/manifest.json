@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "GitHub Editor v3 Agent Bridge",
+  "version": "0.1.0",
+  "description": "Local-only ChatGPT worker correlation and command delivery for GitHub Editor v3.",
+  "minimum_chrome_version": "116",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://chatgpt.com/*",
+    "https://chat.openai.com/*",
+    "http://127.0.0.1:17831/*",
+    "http://127.0.0.1:17832/*",
+    "http://127.0.0.1:17833/*",
+    "http://127.0.0.1:17834/*",
+    "http://127.0.0.1:17835/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://chatgpt.com/*", "https://chat.openai.com/*"],
+      "js": ["chatgpt-dom.js", "content.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://chatgpt.com/*", "https://chat.openai.com/*"],
+      "js": ["fiber.js"],
+      "world": "MAIN",
+      "run_at": "document_idle"
+    }
+  ]
+}

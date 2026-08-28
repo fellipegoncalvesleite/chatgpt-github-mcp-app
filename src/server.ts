@@ -17,6 +17,7 @@ import type { GmailToolService } from "./gmail/mcp-tools.js";
 import { GmailService, GoogleTokenProvider } from "./gmail/service.js";
 import { LocalAgentGateway } from "./local/gateway.js";
 import { createGitHubMcpServer, type GitHubToolService } from "./mcp.js";
+import { normalizeRequestIdHeader } from "./agents/request-context.js";
 import { OAUTH_SCOPES, SingleUserOAuthProvider } from "./oauth/provider.js";
 import { SecurityPolicy } from "./security/policy.js";
 
@@ -181,7 +182,15 @@ export function createApp(dependencies: AppDependencies): Express {
   });
 
   const handleMcpPost = async (req: Request, res: Response) => {
-    const mcpServer = createGitHubMcpServer({ config, github, audit, localGateway, ...(gmail ? { gmail } : {}) });
+    const requestId = normalizeRequestIdHeader(req.headers["x-request-id"]);
+    const mcpServer = createGitHubMcpServer({
+      config,
+      github,
+      audit,
+      localGateway,
+      requestContext: { requestId },
+      ...(gmail ? { gmail } : {}),
+    });
     const transport = new StreamableHTTPServerTransport();
     res.once("close", () => {
       void transport.close();

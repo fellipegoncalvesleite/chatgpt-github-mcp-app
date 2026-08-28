@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
 import { z } from "zod/v4";
 import type { AuditLogger } from "./audit.js";
+import { registerAgentTools, type AgentRequestContext } from "./agents/mcp-tools.js";
 import type { AppConfig } from "./config.js";
 import { AppError, toErrorMessage } from "./errors.js";
 import type { GitHubService } from "./github/service.js";
@@ -130,8 +131,10 @@ export function createGitHubMcpServer(dependencies: {
   audit: AuditLogger;
   localGateway?: LocalToolGateway;
   gmail?: GmailToolService;
+  requestContext?: AgentRequestContext;
 }): McpServer {
   const { config, github, audit, localGateway, gmail } = dependencies;
+  const requestContext = dependencies.requestContext ?? { requestId: null };
   const server = new McpServer(
     {
       name: "chatgpt-development-bridge",
@@ -439,6 +442,7 @@ export function createGitHubMcpServer(dependencies: {
   }
 
   if (localGateway) {
+    registerAgentTools(server, { gateway: localGateway, audit, requestContext });
     registerLocalTools(server, {
       gateway: localGateway,
       audit,
