@@ -100,7 +100,7 @@ describe("HTTP/OAuth surface", () => {
   });
 
   it("completes dynamic registration, PKCE authorization, token exchange, and refresh rotation", async () => {
-    const { app } = await testApp();
+    const { app, localGateway } = await testApp();
     const callback = "https://chatgpt.com/aip/oauth/callback";
     const registered = await request(app)
       .post("/register")
@@ -198,6 +198,33 @@ describe("HTTP/OAuth surface", () => {
       .expect(200);
     expect(tools.text).toContain("github_create_change");
     expect(tools.text).toContain("local_run");
+    expect(tools.text).toContain('"agents"');
+
+    const identityPoll = localGateway.poll("mac-identity-test", 1_000);
+    const agentCall = request(app)
+      .post("/mcp")
+      .set("Host", "localhost")
+      .set("Authorization", `Bearer ${tokens.body.access_token}`)
+      .set("Accept", "application/json, text/event-stream")
+      .set("x-request-id", "wfr_browser_identity_123/attempt-9")
+      .send({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "agents", arguments: { action: "status" } } })
+      .then((response) => response);
+    const queuedAgentCall = await identityPoll;
+    expect(queuedAgentCall).not.toBeNull();
+    expect(queuedAgentCall?.method).toBe("agents.call");
+    expect(queuedAgentCall?.params).toEqual({
+      requestId: "wfr_browser_identity_123",
+      input: { action: "status" },
+    });
+    localGateway.respond("mac-identity-test", {
+      type: "response",
+      id: queuedAgentCall!.id,
+      ok: true,
+      result: { primeConversationId: "prime-c", activeSlots: 0, maxActiveSlots: 2, sharedContext: "", workers: [] },
+    });
+    const agentResponse = await agentCall;
+    expect(agentResponse.status).toBe(200);
+    expect(agentResponse.text).toContain("prime-c");
 
     const refreshed = await request(app)
       .post("/token")
