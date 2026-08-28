@@ -19,8 +19,10 @@ const label = "dev.fellipe.chatgpt-local-agent";
 const launchAgents = join(homedir(), "Library", "LaunchAgents");
 const plistPath = join(launchAgents, `${label}.plist`);
 const logPath = join(homedir(), "Library", "Logs", "chatgpt-local-agent.log");
+const agentStateDirectory = join(homedir(), ".local", "state", "github-editor-v3");
 const distAgent = join(repoRoot, "dist", "local", "agent.js");
 mkdirSync(launchAgents, { recursive: true });
+mkdirSync(agentStateDirectory, { recursive: true, mode: 0o700 });
 
 const xml = (value) => String(value)
   .replaceAll("&", "&amp;")
