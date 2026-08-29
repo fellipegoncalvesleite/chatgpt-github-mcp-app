@@ -16,6 +16,7 @@ import { htmlEscape, randomToken } from "../utils.js";
 import { JsonOAuthStore, type StoredAuthorizationParams } from "./store.js";
 
 export const OAUTH_SCOPES = [
+  "offline_access",
   "github:read",
   "github:write",
   "github:merge",
@@ -49,6 +50,7 @@ export class SingleUserOAuthProvider implements OAuthServerProvider {
 
   private validateScopes(scopes: string[] | undefined, includeConfiguredLocalScopes = false): string[] {
     const defaults = [
+      "offline_access",
       "github:read",
       "github:write",
       ...(this.config.localAgentToken ? ["local:read", "local:write"] : []),
@@ -96,9 +98,9 @@ export class SingleUserOAuthProvider implements OAuthServerProvider {
     const scopes = pending.params.scopes.map((scope) => `<li><code>${htmlEscape(scope)}</code></li>`).join("");
     return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Authorize ChatGPT Development Bridge</title>
+<title>Authorize GitHub Editor Multi-Agent</title>
 <style>body{font-family:system-ui,sans-serif;max-width:640px;margin:48px auto;padding:0 18px;line-height:1.55}form{display:grid;gap:14px;padding:22px;border:1px solid #ddd;border-radius:14px}input,button{font:inherit;padding:10px}button{cursor:pointer}.actions{display:flex;gap:10px}.deny{background:#fff;border:1px solid #aaa}</style></head>
-<body><h1>Authorize Development Bridge</h1><p>Client <strong>${htmlEscape(clientName)}</strong> is requesting access to your self-hosted MCP service.</p>
+<body><h1>Authorize GitHub Editor Multi-Agent</h1><p>Client <strong>${htmlEscape(clientName)}</strong> is requesting access to your self-hosted MCP service.</p>
 <p>Resource: <code>${htmlEscape(pending.params.resource ?? this.resource.href)}</code></p><p>Requested scopes:</p><ul>${scopes}</ul>
 <p><strong>Local scopes are powerful:</strong> when the Mac agent is connected, <code>local:write</code> permits arbitrary filesystem mutation and shell execution using your macOS account.</p>
 <form method="post" action="/oauth/approve"><input type="hidden" name="request_id" value="${htmlEscape(requestId)}">

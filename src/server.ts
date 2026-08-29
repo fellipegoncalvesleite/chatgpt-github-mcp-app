@@ -77,7 +77,7 @@ export function createApp(dependencies: AppDependencies): Express {
   app.get("/healthz", (_req, res) => {
     res.json({
       status: "ok",
-      service: "chatgpt-development-bridge",
+      service: "github-editor-multi-agent",
       version: "0.2.0",
       localAgent: localGateway.status(),
     });
@@ -85,8 +85,8 @@ export function createApp(dependencies: AppDependencies): Express {
 
   app.get("/", (_req, res) => {
     const local = localGateway.status();
-    res.type("html").send(htmlPage("ChatGPT Development Bridge", [
-      "<h1>ChatGPT Development Bridge</h1>",
+    res.type("html").send(htmlPage("GitHub Editor Multi-Agent", [
+      "<h1>GitHub Editor Multi-Agent</h1>",
       "<p>A self-hosted MCP service for GitHub repository changes and an optional Mac-side local development agent.</p>",
       `<p>MCP endpoint: <code>${mcpUrl.href}</code></p>`,
       `<p>Local Mac agent: <strong>${local.connected ? "connected" : local.configured ? "configured, offline" : "not configured"}</strong></p>`,
@@ -95,7 +95,7 @@ export function createApp(dependencies: AppDependencies): Express {
   });
 
   app.get("/docs", (_req, res) => {
-    res.type("html").send(htmlPage("ChatGPT Development Bridge setup", [
+    res.type("html").send(htmlPage("GitHub Editor Multi-Agent setup", [
       "<h1>Connect ChatGPT</h1>",
       `<p>Add this public HTTPS endpoint as the custom MCP app: <code>${mcpUrl.href}</code></p>`,
       "<p>The first connection redirects to this service's approval page. Enter the administrator password configured for this deployment.</p>",
@@ -110,7 +110,7 @@ export function createApp(dependencies: AppDependencies): Express {
       resource: mcpUrl.href,
       authorization_servers: [issuerUrl.href],
       scopes_supported: [...OAUTH_SCOPES],
-      resource_name: "ChatGPT Development Bridge",
+      resource_name: "GitHub Editor Multi-Agent",
       resource_documentation: docsUrl.href,
     });
   });
@@ -172,7 +172,7 @@ export function createApp(dependencies: AppDependencies): Express {
     resourceServerUrl: mcpUrl,
     serviceDocumentationUrl: docsUrl,
     scopesSupported: [...OAUTH_SCOPES],
-    resourceName: "ChatGPT Development Bridge",
+    resourceName: "GitHub Editor Multi-Agent",
   }));
 
   const authMiddleware = requireBearerAuth({
@@ -275,7 +275,7 @@ export function startServer(dependencies = createDefaultDependencies()): HttpSer
   const app = createApp(dependencies);
   const server = createServer(app);
   server.listen(dependencies.config.port, "0.0.0.0", () => {
-    console.log(`ChatGPT Development Bridge listening on ${dependencies.config.publicBaseUrl.href}`);
+    console.log(`GitHub Editor Multi-Agent listening on ${dependencies.config.publicBaseUrl.href}`);
     console.log(`MCP endpoint: ${new URL("/mcp", dependencies.config.publicBaseUrl).href}`);
   });
   return server;

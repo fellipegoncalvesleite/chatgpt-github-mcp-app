@@ -137,7 +137,7 @@ export function createGitHubMcpServer(dependencies: {
   const requestContext = dependencies.requestContext ?? { requestId: null };
   const server = new McpServer(
     {
-      name: "chatgpt-development-bridge",
+      name: "github-editor-multi-agent",
       version: "0.2.0",
     },
     {

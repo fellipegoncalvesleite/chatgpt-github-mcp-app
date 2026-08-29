@@ -22,6 +22,7 @@ describe("Gmail configuration", () => {
     expect(gmailConfigured(config)).toBe(false);
     expect(config.localAgentMaxScreenshotBytes).toBe(1_500_000);
     expect(config.localAgentScreenshotMaxEdge).toBe(1600);
+    expect(OAUTH_SCOPES).toContain("offline_access");
     expect(OAUTH_SCOPES).toContain("gmail:read");
     expect(OAUTH_SCOPES).toContain("gmail:write");
   });
@@ -64,8 +65,10 @@ describe("Gmail configuration", () => {
     const withScopes = (withProvider as unknown as { validateScopes(scopes?: string[], includeConfigured?: boolean): string[] })
       .validateScopes(undefined, true);
 
+    expect(withoutScopes).toContain("offline_access");
     expect(withoutScopes).not.toContain("gmail:read");
     expect(withoutScopes).not.toContain("gmail:write");
+    expect(withScopes).toContain("offline_access");
     expect(withScopes).toContain("gmail:read");
     expect(withScopes).toContain("gmail:write");
 

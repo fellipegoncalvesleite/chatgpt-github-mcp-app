@@ -187,7 +187,7 @@ describe("HTTP/OAuth surface", () => {
         params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } },
       })
       .expect(200);
-    expect(initialized.text).toContain("chatgpt-development-bridge");
+    expect(initialized.text).toContain("github-editor-multi-agent");
 
     const tools = await request(app)
       .post("/mcp")
